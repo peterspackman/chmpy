@@ -248,6 +248,33 @@ class TestDetectSymmetry(unittest.TestCase):
             n_symops_lowered,
         )
 
+    def test_detected_cell_has_the_metric_of_its_space_group(self):
+        uc = UnitCell.from_lengths_and_angles(
+            (5.565, 5.565, 4.684), (90, 90, 90), unit="degrees"
+        )
+        elements = [Element["C"], Element["O"], Element["N"], Element["H"], Element["H"]]
+        positions = np.array([
+            [0.0000, 0.5000, 0.3284],
+            [0.0000, 0.5000, 0.5976],
+            [0.1459, 0.6459, 0.1782],
+            [0.2556, 0.7556, 0.2843],
+            [0.1430, 0.6430, 0.0362],
+        ])
+        urea = Crystal(uc, SpaceGroup(113), AsymmetricUnit(elements, positions))
+        p1 = urea.as_P1()
+        strain = np.array([[2e-4, 1e-4, 0.0], [0.0, -1e-4, 0.0], [0.0, 0.0, 0.0]])
+        relaxed = Crystal(
+            UnitCell(p1.unit_cell.direct @ (np.eye(3) + strain)),
+            p1.space_group,
+            p1.asymmetric_unit,
+        )
+        found = relaxed.detect_symmetry()
+        self.assertEqual(found.space_group.international_tables_number, 113)
+        metric = found.unit_cell.metric_tensor
+        for op in found.symmetry_operations:
+            r = np.asarray(op.rotation, dtype=float)
+            np.testing.assert_allclose(r.T @ metric @ r, metric, atol=1e-10)
+
     def test_detect_symmetry_returns_self_if_already_maximal(self):
         """If crystal already has maximal symmetry, return self."""
         crystal = Crystal.load(TEST_FILES["acetic_acid.cif"])

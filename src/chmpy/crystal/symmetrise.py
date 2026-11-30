@@ -16,6 +16,45 @@ from .symmetry_operation import SymmetryOperation
 from .unit_cell import UnitCell
 
 
+def symmetrised_metric(metric, rotations) -> np.ndarray:
+    """The average of a metric tensor over the point group of `rotations`.
+
+    Args:
+        metric: (3, 3) metric tensor of the lattice
+        rotations: (M, 3, 3) point operations acting on fractional coordinates
+
+    Returns:
+        (3, 3) metric tensor left invariant by every rotation
+    """
+    rotations = np.round(np.asarray(rotations)).astype(int)
+    return np.mean([r.T @ metric @ r for r in rotations], axis=0)
+
+
+def _sqrtm(matrix: np.ndarray) -> np.ndarray:
+    values, vectors = np.linalg.eigh(matrix)
+    return (vectors * np.sqrt(values)) @ vectors.T
+
+
+def symmetrised_cell(unit_cell: UnitCell, rotations) -> UnitCell:
+    """The cell with the averaged metric of `rotations`, in the same frame.
+
+    The lattice vectors move as little as the new metric allows, so the
+    Cartesian orientation of the cell (and of anything expressed in it, such
+    as stresses or elastic constants) is kept.
+
+    Args:
+        unit_cell: the cell to symmetrise
+        rotations: (M, 3, 3) point operations acting on fractional coordinates
+
+    Returns:
+        UnitCell whose metric every rotation preserves
+    """
+    metric = unit_cell.metric_tensor
+    target = symmetrised_metric(metric, rotations)
+    direct = _sqrtm(target) @ np.linalg.inv(_sqrtm(metric)) @ unit_cell.direct
+    return UnitCell(direct)
+
+
 def symmetrise_unit_cell(
     reference, unit_cell: UnitCell, frac_positions, max_deviation: float = 0.1
 ):
@@ -48,8 +87,9 @@ def symmetrise_unit_cell(
         )
 
     ops = reference.space_group.symmetry_operations
-    rotations = [np.round(op.rotation).astype(int) for op in ops]
-    metric = np.mean([r.T @ unit_cell.metric_tensor @ r for r in rotations], axis=0)
+    metric = symmetrised_metric(
+        unit_cell.metric_tensor, [op.rotation for op in ops]
+    )
     lengths = np.sqrt(np.diag(metric))
     angles = np.arccos(
         [

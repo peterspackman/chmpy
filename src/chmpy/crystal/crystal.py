@@ -1569,8 +1569,9 @@ class Crystal:
         Works in any cell of the lattice: the symmetry is found in a Niggli
         reduced basis of the primitive lattice, and the result is put in the
         standard setting when the space group can be identified there, or
-        else left in the reduced basis. Uses native detection -- no spglib
-        dependency.
+        else left in the reduced basis. The cell metric is averaged over the
+        point group found, so a cell relaxed without symmetry comes back
+        exactly consistent with its space group.
 
         Args:
             tolerance: Cartesian distance tolerance in Angstroms.
@@ -1579,6 +1580,7 @@ class Crystal:
             Crystal with the detected space group, or self if no higher
             symmetry is found.
         """
+        from .symmetrise import symmetrised_cell
         from .symmetry_finder import find_asymmetric_unit_indices, find_symmetry
 
         uc_dict = self.unit_cell_atoms()
@@ -1605,7 +1607,10 @@ class Crystal:
             )
             return self
 
-        cell = UnitCell(found.transform @ self.unit_cell.direct)
+        cell = symmetrised_cell(
+            UnitCell(found.transform @ self.unit_cell.direct),
+            [op.rotation for op in found.operations],
+        )
         elements = uc_dict["element"][found.indices]
         asym_indices = find_asymmetric_unit_indices(
             found.positions, elements, found.operations, cell.direct, atol=tolerance
